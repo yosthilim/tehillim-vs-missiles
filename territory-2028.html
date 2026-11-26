@@ -1,0 +1,544 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>סגירת שטחים 2028</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Secular+One&family=Rubik:wght@400;500;700&display=swap">
+<style>
+/* Layout: one-screen arcade console. HUD strip on top, square-cell survey map in the middle, touch pad below on phones. */
+:root {
+  --ground: #0c1124;      /* open, unclaimed space */
+  --panel: #151c38;       /* HUD and overlays */
+  --line: #26305a;        /* hairlines and grid */
+  --land: #17a397;        /* claimed territory */
+  --land-2: #15998e;      /* checker shade of claimed territory */
+  --land-hot: #8ff5e6;    /* just-captured flash */
+  --trail: #ffb347;       /* the line you are drawing */
+  --drone: #ff5d73;       /* drones in open space */
+  --scanner: #b99cff;     /* scanners crawling on land */
+  --fg: #e9edff;
+  --muted: #8d96c4;
+  --display: "Secular One", "Rubik", "Arial Hebrew", system-ui, sans-serif;
+  --body: "Rubik", "Arial Hebrew", system-ui, sans-serif;
+  color-scheme: dark;
+}
+[hidden] { display: none !important; }
+html, body { height: 100%; }
+body { margin: 0; background: var(--ground); color: var(--fg); font-family: var(--body); overflow: hidden; touch-action: none; -webkit-user-select: none; user-select: none; }
+#app { height: 100%; display: flex; flex-direction: column; gap: 10px; padding-block: 10px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); box-sizing: border-box; }
+
+.hud { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; }
+.brand { font-family: var(--display); font-size: 1.35rem; line-height: 1; letter-spacing: .01em; display: flex; align-items: baseline; gap: 8px; margin-inline-end: auto; }
+.brand b { color: var(--land); font-weight: 400; font-variant-numeric: tabular-nums; }
+.stat { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.stat small { font-size: .68rem; color: var(--muted); letter-spacing: .06em; }
+.stat span { font-family: var(--display); font-size: 1.05rem; font-variant-numeric: tabular-nums; line-height: 1.1; }
+.meter { width: 150px; }
+.bar { position: relative; height: 8px; background: var(--line); border-radius: 4px; overflow: hidden; margin-top: 3px; }
+.bar i { position: absolute; inset: 0 0 0 auto; width: 0; background: var(--land); border-radius: 4px; transition: width .25s; }
+.bar em { position: absolute; top: -2px; bottom: -2px; right: 75%; width: 2px; background: var(--trail); }
+.lives { color: var(--drone); letter-spacing: 2px; }
+.iconbtn { background: var(--panel); color: var(--fg); border: 1px solid var(--line); border-radius: 8px; height: 34px; min-width: 34px; padding: 0 10px; font: inherit; font-size: .85rem; cursor: pointer; }
+.iconbtn:focus-visible, .btn:focus-visible, .pad button:focus-visible { outline: 2px solid var(--trail); outline-offset: 2px; }
+
+.stage { position: relative; flex: 1; min-height: 0; display: grid; place-items: center; }
+canvas { display: block; border-radius: 6px; box-shadow: 0 0 0 1px var(--line), 0 18px 50px rgba(0,0,0,.45); }
+
+.overlay { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(12,17,36,.72); backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px); border-radius: 6px; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 22px 24px; max-width: 420px; width: calc(100% - 32px); box-sizing: border-box; display: flex; flex-direction: column; gap: 12px; text-align: center; }
+.card h1 { font-family: var(--display); font-weight: 400; font-size: clamp(1.8rem, 6vw, 2.6rem); margin: 0; line-height: 1.05; text-wrap: balance; }
+.card h1 b { color: var(--land); font-weight: 400; }
+.card h2 { font-family: var(--display); font-weight: 400; font-size: 1.6rem; margin: 0; }
+.card p { margin: 0; line-height: 1.55; color: var(--muted); font-size: .95rem; }
+.legend { display: grid; grid-template-columns: auto 1fr; gap: 8px 10px; text-align: start; font-size: .88rem; align-items: center; }
+.dot { width: 14px; height: 14px; border-radius: 3px; }
+.keys { font-size: .8rem; color: var(--muted); }
+.kbd { display: inline-block; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 5px; padding: 0 6px; font-size: .78rem; color: var(--fg); }
+.btn { background: var(--trail); color: #2a1a00; border: 0; border-radius: 10px; padding: 12px 18px; font-family: var(--display); font-size: 1.15rem; cursor: pointer; }
+.btn:hover { filter: brightness(1.08); }
+.result { display: grid; grid-template-columns: 1fr auto; gap: 6px 16px; text-align: start; font-variant-numeric: tabular-nums; }
+.result span:nth-child(even) { font-family: var(--display); text-align: end; }
+
+.toast { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); background: var(--panel); border: 1px solid var(--line); border-radius: 999px; padding: 6px 14px; font-size: .9rem; pointer-events: none; transition: opacity .3s; white-space: nowrap; }
+
+.pad { display: none; justify-content: center; }
+.pad .grid { display: grid; grid-template-columns: repeat(3, 58px); grid-template-rows: repeat(2, 50px); gap: 6px; direction: ltr; }
+.pad button { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; color: var(--fg); font-size: 1.4rem; touch-action: none; }
+.pad button:active { background: var(--line); }
+.pad .up { grid-column: 2; grid-row: 1; }
+.pad .left { grid-column: 1; grid-row: 2; }
+.pad .down { grid-column: 2; grid-row: 2; }
+.pad .right { grid-column: 3; grid-row: 2; }
+@media (pointer: coarse) { .pad { display: flex; } .hide-touch { display: none; } }
+@media (max-width: 560px) { .meter { width: 110px; } .brand { font-size: 1.1rem; } .stat span { font-size: .95rem; } }
+@media (prefers-reduced-motion: reduce) { .bar i { transition: none; } }
+</style>
+</head>
+<body>
+<div id="app" dir="rtl" lang="he">
+  <header class="hud">
+    <div class="brand">סגירת שטחים <b>2028</b></div>
+    <div class="stat"><small>שלב</small><span id="hLevel">1</span></div>
+    <div class="stat meter"><small>שטח סגור <span id="hPct" style="font-family:var(--body);font-size:.68rem">0%</span> · יעד 75%</small><div class="bar"><i id="hBar"></i><em></em></div></div>
+    <div class="stat"><small>חיים</small><span id="hLives" class="lives">●●●</span></div>
+    <div class="stat"><small>זמן</small><span id="hTime">2:30</span></div>
+    <div class="stat"><small>ניקוד</small><span id="hScore">0</span></div>
+    <div class="stat"><small>שיא</small><span id="hBest">0</span></div>
+    <button class="iconbtn" id="btnSound" type="button" aria-label="צליל">🔊</button>
+    <button class="iconbtn" id="btnPause" type="button">השהה</button>
+  </header>
+
+  <main class="stage" id="stage">
+    <canvas id="cv" aria-label="לוח המשחק"></canvas>
+    <div class="toast" id="toast" style="opacity:0"></div>
+
+    <div class="overlay" id="ovStart">
+      <div class="card">
+        <h1>סגירת שטחים <b>2028</b></h1>
+        <p>צאו מהשטח הבטוח, שרטטו קו וחזרו אליו. כל אזור שאין בו רחפן נסגר ונהיה שלכם. סגרו 75% מהמפה כדי לעבור שלב.</p>
+        <div class="legend">
+          <div class="dot" style="background:var(--land)"></div><div>שטח סגור. כאן אתם בטוחים מרחפנים.</div>
+          <div class="dot" style="background:var(--trail)"></div><div>הקו שלכם. רחפן שנוגע בו מפיל חיים.</div>
+          <div class="dot" style="background:var(--drone);border-radius:50%"></div><div>רחפן. משוטט בשטח הפתוח.</div>
+          <div class="dot" style="background:var(--scanner);transform:rotate(45deg) scale(.8)"></div><div>סורק. זוחל על השטח הסגור, משלב 3.</div>
+        </div>
+        <p class="keys hide-touch"><span class="kbd">←↑↓→</span> או <span class="kbd">WASD</span> לתנועה · <span class="kbd">רווח</span> עצירה · <span class="kbd">P</span> השהיה</p>
+        <p class="keys">בטלפון: החליקו על הלוח או השתמשו בכפתורים</p>
+        <button class="btn" id="btnStart" type="button">התחל משחק</button>
+      </div>
+    </div>
+
+    <div class="overlay" id="ovPause" hidden>
+      <div class="card"><h2>המשחק מושהה</h2><button class="btn" id="btnResume" type="button">המשך</button></div>
+    </div>
+
+    <div class="overlay" id="ovLevel" hidden>
+      <div class="card">
+        <h2 id="lvTitle">שלב 1 הושלם</h2>
+        <div class="result">
+          <span>שטח שנסגר</span><span id="lvPct">0%</span>
+          <span>בונוס זמן</span><span id="lvTime">0</span>
+          <span>בונוס שטח נוסף</span><span id="lvExtra">0</span>
+          <span>ניקוד</span><span id="lvScore">0</span>
+        </div>
+        <p id="lvNext"></p>
+        <button class="btn" id="btnNext" type="button">לשלב הבא</button>
+      </div>
+    </div>
+
+    <div class="overlay" id="ovOver" hidden>
+      <div class="card">
+        <h2>המשחק נגמר</h2>
+        <div class="result">
+          <span>הגעתם לשלב</span><span id="ovLevelN">1</span>
+          <span>ניקוד</span><span id="ovScore">0</span>
+          <span>שיא</span><span id="ovBest">0</span>
+        </div>
+        <p id="ovMsg"></p>
+        <button class="btn" id="btnAgain" type="button">שחק שוב</button>
+      </div>
+    </div>
+  </main>
+
+  <nav class="pad" aria-label="כפתורי תנועה">
+    <div class="grid">
+      <button class="up" data-d="0,-1" type="button" aria-label="למעלה">▲</button>
+      <button class="left" data-d="-1,0" type="button" aria-label="שמאלה">◀</button>
+      <button class="down" data-d="0,1" type="button" aria-label="למטה">▼</button>
+      <button class="right" data-d="1,0" type="button" aria-label="ימינה">▶</button>
+    </div>
+  </nav>
+</div>
+
+<script>
+(() => {
+  const COLS = 60, ROWS = 40, B = 2, TARGET = 0.75;
+  const EMPTY = 0, LAND = 1, TRAIL = 2;
+  const N = COLS * ROWS, INTERIOR = (COLS - 2 * B) * (ROWS - 2 * B);
+  const LEVEL_TIME = 150;
+  const css = getComputedStyle(document.documentElement);
+  const C = {};
+  ['ground','line','land','land-2','land-hot','trail','drone','scanner','fg'].forEach(k => C[k] = css.getPropertyValue('--' + k).trim());
+
+  const $ = id => document.getElementById(id);
+  const cv = $('cv'), ctx = cv.getContext('2d'), stage = $('stage');
+  const grid = new Uint8Array(N), age = new Float32Array(N), mark = new Uint8Array(N);
+  const idx = (x, y) => y * COLS + x;
+  const inb = (x, y) => x >= 0 && y >= 0 && x < COLS && y < ROWS;
+
+  let cell = 12, dpr = 1, now = 0;
+  let state = 'menu';
+  let level = 1, score = 0, lives = 3, timeLeft = LEVEL_TIME, pct = 0, best = 0;
+  let player, drones = [], scanners = [], particles = [], invuln = 0, dyingT = 0, deathMsg = '';
+  let stepAcc = 0, scanAcc = 0;
+  let soundOn = true, actx = null;
+
+  try { best = +localStorage.getItem('territory2028.best') || 0; } catch (e) {}
+  try { soundOn = localStorage.getItem('territory2028.sound') !== 'off'; } catch (e) {}
+
+  // ---------- sound ----------
+  function tone(f, d = .08, type = 'square', v = .04, slide = 0) {
+    if (!soundOn) return;
+    try {
+      actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+      const o = actx.createOscillator(), g = actx.createGain(), t = actx.currentTime;
+      o.type = type; o.frequency.setValueAtTime(f, t);
+      if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(40, f + slide), t + d);
+      g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(.0001, t + d);
+      o.connect(g).connect(actx.destination); o.start(t); o.stop(t + d + .02);
+    } catch (e) {}
+  }
+
+  // ---------- level setup ----------
+  function resetGrid() {
+    for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) {
+      const border = x < B || y < B || x >= COLS - B || y >= ROWS - B;
+      grid[idx(x, y)] = border ? LAND : EMPTY; age[idx(x, y)] = -10;
+    }
+  }
+  function droneSpeed() { return Math.min(7 + level * 1.1, 16); }
+  function spawnDrone() {
+    let x, y;
+    do { x = B + 3 + Math.random() * (COLS - 2 * B - 6); y = B + 3 + Math.random() * (ROWS - 2 * B - 6); }
+    while (grid[idx(x | 0, y | 0)] !== EMPTY);
+    const a = (Math.PI / 6) + Math.random() * (Math.PI / 6), s = droneSpeed() * (0.85 + Math.random() * .3);
+    return { x, y, vx: Math.cos(a) * s * (Math.random() < .5 ? -1 : 1), vy: Math.sin(a) * s * (Math.random() < .5 ? -1 : 1), r: .42 };
+  }
+  function spawnScanner(i) {
+    const x = i % 2 ? COLS - 2 - (i * 7) % 20 : 1 + (i * 7) % 20;
+    return { x, y: ROWS - 1, dx: i % 2 ? -1 : 1, dy: -1 };
+  }
+  function startLevel() {
+    resetGrid();
+    player = { x: (COLS / 2) | 0, y: 0, dx: 0, dy: 0, ndx: 0, ndy: 0, drawing: false, sx: 0, sy: 0 };
+    drones = []; scanners = []; particles = [];
+    const nd = Math.min(1 + level, 9);
+    for (let i = 0; i < nd; i++) drones.push(spawnDrone());
+    const ns = level >= 3 ? Math.min(Math.floor((level - 1) / 2), 4) : 0;
+    for (let i = 0; i < ns; i++) scanners.push(spawnScanner(i));
+    timeLeft = LEVEL_TIME; pct = 0; invuln = 1.2; stepAcc = 0; scanAcc = 0;
+    updateHud();
+  }
+  function newGame() { level = 1; score = 0; lives = 3; startLevel(); setState('play'); }
+
+  // ---------- territory ----------
+  function closeArea() {
+    let gained = 0;
+    for (let i = 0; i < N; i++) if (grid[i] === TRAIL) { grid[i] = LAND; age[i] = now; gained++; }
+    mark.fill(0);
+    const q = new Int32Array(N); let qh = 0, qt = 0;
+    for (const d of drones) {
+      const i = idx(d.x | 0, d.y | 0);
+      if (grid[i] === EMPTY && !mark[i]) { mark[i] = 1; q[qt++] = i; }
+    }
+    while (qh < qt) {
+      const i = q[qh++], x = i % COLS, y = (i / COLS) | 0;
+      if (x > 0) push(i - 1); if (x < COLS - 1) push(i + 1);
+      if (y > 0) push(i - COLS); if (y < ROWS - 1) push(i + COLS);
+    }
+    function push(j) { if (!mark[j] && grid[j] === EMPTY) { mark[j] = 1; q[qt++] = j; } }
+    for (let i = 0; i < N; i++) if (grid[i] === EMPTY && !mark[i]) { grid[i] = LAND; age[i] = now; gained++; }
+
+    const pts = Math.round(gained * 10 * (1 + gained / 400) * (1 + (level - 1) * .25));
+    score += pts;
+    recount();
+    if (gained > 0) { tone(520, .09, 'triangle', .06, 400); toast('+' + pts.toLocaleString('he-IL') + ' · ' + gained + ' משבצות'); }
+    if (pct >= TARGET) levelComplete();
+    updateHud();
+  }
+  function recount() {
+    let c = 0;
+    for (let y = B; y < ROWS - B; y++) for (let x = B; x < COLS - B; x++) if (grid[idx(x, y)] === LAND) c++;
+    pct = c / INTERIOR;
+  }
+
+  // ---------- player ----------
+  function setDir(dx, dy) {
+    if (state !== 'play') return;
+    if (player.drawing && dx === -player.dx && dy === -player.dy && (dx || dy)) return; // no U-turn into your own line
+    player.ndx = dx; player.ndy = dy;
+    if (!player.dx && !player.dy) { player.dx = dx; player.dy = dy; }
+  }
+  function stopPlayer() { if (state === 'play' && !player.drawing) { player.dx = player.dy = player.ndx = player.ndy = 0; } }
+  function stepPlayer() {
+    const p = player;
+    if (p.ndx || p.ndy) {
+      if (!(p.drawing && p.ndx === -p.dx && p.ndy === -p.dy)) { p.dx = p.ndx; p.dy = p.ndy; }
+    }
+    if (!p.dx && !p.dy) return;
+    const nx = p.x + p.dx, ny = p.y + p.dy;
+    if (!inb(nx, ny)) { p.dx = p.dy = p.ndx = p.ndy = 0; return; }
+    const c = grid[idx(nx, ny)];
+    if (c === TRAIL) { die('התנגשתם בקו של עצמכם'); return; }
+    const was = p.drawing;
+    p.x = nx; p.y = ny;
+    if (c === EMPTY) {
+      if (!was) { p.drawing = true; p.sx = nx - p.dx; p.sy = ny - p.dy; tone(330, .05, 'square', .025); }
+      grid[idx(nx, ny)] = TRAIL;
+    } else if (was) {
+      p.drawing = false; p.dx = p.dy = p.ndx = p.ndy = 0;
+      closeArea();
+    }
+    for (const s of scanners) if (s.x === p.x && s.y === p.y && invuln <= 0) { die('סורק תפס אתכם'); return; }
+  }
+
+  // ---------- enemies ----------
+  const solidAt = (x, y) => { const cx = Math.floor(x), cy = Math.floor(y); return !inb(cx, cy) || grid[idx(cx, cy)] === LAND; };
+  const cellAt = (x, y) => { const cx = Math.floor(x), cy = Math.floor(y); return inb(cx, cy) ? grid[idx(cx, cy)] : LAND; };
+  function updateDrones(dt) {
+    for (const d of drones) {
+      const dist = Math.hypot(d.vx, d.vy) * dt, steps = Math.max(1, Math.ceil(dist / .2)), h = dt / steps;
+      for (let k = 0; k < steps; k++) {
+        const sx = Math.sign(d.vx), sy = Math.sign(d.vy), r = d.r;
+        let nx = d.x + d.vx * h;
+        if (solidAt(nx + sx * r, d.y - r * .7) || solidAt(nx + sx * r, d.y + r * .7)) { d.vx = -d.vx; } else d.x = nx;
+        let ny = d.y + d.vy * h;
+        if (solidAt(d.x - r * .7, ny + sy * r) || solidAt(d.x + r * .7, ny + sy * r)) { d.vy = -d.vy; } else d.y = ny;
+        if (invuln > 0 || state !== 'play') continue;
+        if (player.drawing) {
+          const hit = [[0,0],[r,0],[-r,0],[0,r],[0,-r]].some(([ox, oy]) => cellAt(d.x + ox, d.y + oy) === TRAIL);
+          const near = Math.hypot(d.x - (player.x + .5), d.y - (player.y + .5)) < r + .45;
+          if (hit || near) { die('רחפן פגע בקו'); return; }
+        }
+      }
+    }
+  }
+  function stepScanners() {
+    const isLand = (x, y) => inb(x, y) && grid[idx(x, y)] === LAND;
+    for (const s of scanners) {
+      if (!isLand(s.x + s.dx, s.y + s.dy)) {
+        const bx = !isLand(s.x + s.dx, s.y), by = !isLand(s.x, s.y + s.dy);
+        if (bx) s.dx = -s.dx;
+        if (by) s.dy = -s.dy;
+        if (!bx && !by) { s.dx = -s.dx; s.dy = -s.dy; }
+      }
+      if (isLand(s.x + s.dx, s.y + s.dy)) { s.x += s.dx; s.y += s.dy; }
+      if (invuln <= 0 && state === 'play' && s.x === player.x && s.y === player.y) { die('סורק תפס אתכם'); return; }
+    }
+  }
+
+  // ---------- life / level flow ----------
+  function die(msg) {
+    if (state !== 'play') return;
+    deathMsg = msg; state = 'dying'; dyingT = 1.1; lives--;
+    tone(220, .35, 'sawtooth', .07, -180);
+    burst(player.x + .5, player.y + .5, C.trail, 26);
+    for (let i = 0; i < N; i++) if (grid[i] === TRAIL) { grid[i] = EMPTY; if (Math.random() < .25) burst(i % COLS + .5, ((i / COLS) | 0) + .5, C.trail, 1); }
+    if (player.drawing) { player.x = player.sx; player.y = player.sy; }
+    player.drawing = false; player.dx = player.dy = player.ndx = player.ndy = 0;
+    toast(msg); updateHud();
+  }
+  function afterDeath() {
+    if (lives <= 0) { gameOver(); return; }
+    invuln = 1.6; timeLeft = Math.max(timeLeft, 30); setState('play');
+  }
+  function levelComplete() {
+    const tb = Math.round(timeLeft) * 20, extra = Math.round(Math.max(0, pct - TARGET) * 100) * 500;
+    score += tb + extra;
+    $('lvTitle').textContent = 'שלב ' + level + ' הושלם';
+    $('lvPct').textContent = Math.round(pct * 100) + '%';
+    $('lvTime').textContent = '+' + tb.toLocaleString('he-IL');
+    $('lvExtra').textContent = '+' + extra.toLocaleString('he-IL');
+    $('lvScore').textContent = score.toLocaleString('he-IL');
+    const nl = level + 1, nd = Math.min(1 + nl, 9), ns = nl >= 3 ? Math.min(Math.floor((nl - 1) / 2), 4) : 0;
+    $('lvNext').textContent = 'בשלב ' + nl + ': ' + nd + ' רחפנים' + (ns ? ' ו־' + ns + (ns === 1 ? ' סורק' : ' סורקים') : '') + '. כל אחוז מעל 75 שווה 500 נקודות.';
+    saveBest(); setState('levelup');
+    [523, 659, 784, 1046].forEach((f, i) => setTimeout(() => tone(f, .14, 'triangle', .06), i * 110));
+  }
+  function gameOver() {
+    saveBest();
+    $('ovLevelN').textContent = level; $('ovScore').textContent = score.toLocaleString('he-IL'); $('ovBest').textContent = best.toLocaleString('he-IL');
+    $('ovMsg').textContent = deathMsg ? deathMsg + '.' : '';
+    setState('over');
+  }
+  function saveBest() { if (score > best) { best = score; try { localStorage.setItem('territory2028.best', best); } catch (e) {} } updateHud(); }
+  function setState(s) {
+    state = s;
+    $('ovStart').hidden = s !== 'menu'; $('ovPause').hidden = s !== 'pause';
+    $('ovLevel').hidden = s !== 'levelup'; $('ovOver').hidden = s !== 'over';
+    $('btnPause').textContent = s === 'pause' ? 'המשך' : 'השהה';
+  }
+  function togglePause() { if (state === 'play') setState('pause'); else if (state === 'pause') setState('play'); }
+
+  // ---------- HUD ----------
+  let toastT = 0;
+  function toast(t) { const el = $('toast'); el.textContent = t; el.style.opacity = 1; toastT = 1.6; }
+  function updateHud() {
+    $('hLevel').textContent = level;
+    $('hPct').textContent = Math.round(pct * 100) + '%';
+    $('hBar').style.width = Math.min(100, pct * 100) + '%';
+    $('hLives').textContent = lives > 0 ? '●'.repeat(lives) : '–';
+    const t = Math.max(0, Math.ceil(timeLeft));
+    $('hTime').textContent = Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0');
+    $('hTime').style.color = t <= 20 ? C.drone : '';
+    $('hScore').textContent = score.toLocaleString('he-IL');
+    $('hBest').textContent = Math.max(best, score).toLocaleString('he-IL');
+    $('btnSound').textContent = soundOn ? '🔊' : '🔇';
+  }
+
+  // ---------- particles ----------
+  function burst(x, y, color, n) {
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * Math.PI * 2, s = 2 + Math.random() * 9;
+      particles.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, life: .5 + Math.random() * .5, color });
+    }
+  }
+
+  // ---------- render ----------
+  function resize() {
+    const w = stage.clientWidth, h = stage.clientHeight;
+    cell = Math.max(4, Math.floor(Math.min(w / COLS, h / ROWS)));
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    cv.style.width = COLS * cell + 'px'; cv.style.height = ROWS * cell + 'px';
+    cv.width = COLS * cell * dpr; cv.height = ROWS * cell * dpr;
+  }
+  function draw() {
+    const s = cell;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.fillStyle = C.ground; ctx.fillRect(0, 0, COLS * s, ROWS * s);
+
+    // faint survey grid over open space
+    ctx.strokeStyle = C.line; ctx.lineWidth = 1; ctx.globalAlpha = .45; ctx.beginPath();
+    for (let x = 0; x <= COLS; x += 2) { ctx.moveTo(x * s + .5, 0); ctx.lineTo(x * s + .5, ROWS * s); }
+    for (let y = 0; y <= ROWS; y += 2) { ctx.moveTo(0, y * s + .5); ctx.lineTo(COLS * s, y * s + .5); }
+    ctx.stroke(); ctx.globalAlpha = 1;
+
+    // claimed land, checker texture
+    const p1 = new Path2D(), p2 = new Path2D(), hot = [], trail = new Path2D();
+    for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) {
+      const i = idx(x, y), g = grid[i];
+      if (g === LAND) {
+        const a = now - age[i];
+        if (a < .7) hot.push(x, y, a);
+        ((x + y) & 1 ? p1 : p2).rect(x * s, y * s, s, s);
+      } else if (g === TRAIL) trail.rect(x * s, y * s, s, s);
+    }
+    ctx.fillStyle = C.land; ctx.fill(p1);
+    ctx.fillStyle = C['land-2']; ctx.fill(p2);
+    ctx.fillStyle = C['land-hot'];
+    for (let k = 0; k < hot.length; k += 3) {
+      const a = hot[k + 2], wave = Math.max(0, 1 - a / .7);
+      ctx.globalAlpha = wave * .85; ctx.fillRect(hot[k] * s, hot[k + 1] * s, s, s);
+    }
+    ctx.globalAlpha = 1;
+
+    // trail
+    ctx.save(); ctx.shadowColor = C.trail; ctx.shadowBlur = s * .9; ctx.fillStyle = C.trail; ctx.fill(trail); ctx.restore();
+
+    // scanners
+    for (const sc of scanners) {
+      const cx = (sc.x + .5) * s, cy = (sc.y + .5) * s, r = s * .62;
+      ctx.save(); ctx.translate(cx, cy); ctx.rotate(Math.PI / 4 + now * 3);
+      ctx.shadowColor = C.scanner; ctx.shadowBlur = s; ctx.fillStyle = C.scanner;
+      ctx.fillRect(-r / 1.6, -r / 1.6, r * 1.25, r * 1.25);
+      ctx.fillStyle = C.ground; ctx.fillRect(-r / 4.5, -r / 4.5, r / 2.25, r / 2.25);
+      ctx.restore();
+    }
+
+    // drones
+    for (const d of drones) {
+      const cx = d.x * s, cy = d.y * s, r = d.r * s * 1.15;
+      ctx.save(); ctx.shadowColor = C.drone; ctx.shadowBlur = s * 1.2; ctx.fillStyle = C.drone;
+      ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+      ctx.strokeStyle = C.drone; ctx.globalAlpha = .55; ctx.lineWidth = Math.max(1, s * .12);
+      const sp = now * 6;
+      ctx.beginPath(); ctx.arc(cx, cy, r * 1.7, sp, sp + 1.2); ctx.stroke();
+      ctx.beginPath(); ctx.arc(cx, cy, r * 1.7, sp + Math.PI, sp + Math.PI + 1.2); ctx.stroke();
+      ctx.globalAlpha = 1; ctx.fillStyle = C.fg; ctx.beginPath(); ctx.arc(cx, cy, r * .35, 0, Math.PI * 2); ctx.fill();
+    }
+
+    // player
+    if (state !== 'dying' || (dyingT * 10 | 0) % 2) {
+      const blink = invuln > 0 && ((now * 10) | 0) % 2;
+      if (!blink) {
+        const px = player.x * s, py = player.y * s, m = s * .08;
+        ctx.save(); ctx.shadowColor = player.drawing ? C.trail : C.fg; ctx.shadowBlur = s * 1.1;
+        ctx.fillStyle = C.fg; ctx.fillRect(px - m, py - m, s + 2 * m, s + 2 * m); ctx.restore();
+        ctx.fillStyle = player.drawing ? C.trail : C.land; ctx.fillRect(px + s * .3, py + s * .3, s * .4, s * .4);
+      }
+    }
+
+    // particles
+    for (const p of particles) { ctx.globalAlpha = Math.max(0, p.life); ctx.fillStyle = p.color; ctx.fillRect(p.x * s - s * .2, p.y * s - s * .2, s * .4, s * .4); }
+    ctx.globalAlpha = 1;
+  }
+
+  // ---------- loop ----------
+  let last = performance.now();
+  function frame(t) {
+    let dt = Math.min(.05, (t - last) / 1000); last = t;
+    if (state === 'play' || state === 'dying') now += dt;
+    if (state === 'play') {
+      invuln = Math.max(0, invuln - dt);
+      timeLeft -= dt;
+      if (timeLeft <= 0) { timeLeft = 0; die('הזמן נגמר'); }
+      const rate = player.drawing ? 13 : 16;
+      stepAcc += dt;
+      while (stepAcc >= 1 / rate && state === 'play') { stepAcc -= 1 / rate; stepPlayer(); }
+      scanAcc += dt;
+      const srate = Math.min(8 + level * .6, 13);
+      while (scanAcc >= 1 / srate && state === 'play') { scanAcc -= 1 / srate; stepScanners(); }
+      if (state === 'play') updateDrones(dt);
+      if ((t / 250 | 0) !== ((t - dt * 1000) / 250 | 0)) updateHud();
+    } else if (state === 'dying') {
+      updateDrones(dt);
+      dyingT -= dt; if (dyingT <= 0) afterDeath();
+    } else if (state === 'menu') {
+      now += dt; updateDrones(dt);
+    }
+    for (const p of particles) { p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= .94; p.vy *= .94; p.life -= dt; }
+    particles = particles.filter(p => p.life > 0);
+    if (toastT > 0) { toastT -= dt; if (toastT <= 0) $('toast').style.opacity = 0; }
+    draw();
+    requestAnimationFrame(frame);
+  }
+
+  // ---------- input ----------
+  const KEYS = { ArrowUp: [0,-1], ArrowDown: [0,1], ArrowLeft: [-1,0], ArrowRight: [1,0], KeyW: [0,-1], KeyS: [0,1], KeyA: [-1,0], KeyD: [1,0] };
+  window.addEventListener('keydown', e => {
+    if (KEYS[e.code]) { e.preventDefault(); setDir(...KEYS[e.code]); }
+    else if (e.code === 'Space') { e.preventDefault(); if (state === 'play') stopPlayer(); else if (state === 'menu') $('btnStart').click(); }
+    else if (e.code === 'KeyP' || e.code === 'Escape') togglePause();
+    else if (e.code === 'Enter') {
+      if (state === 'menu') $('btnStart').click(); else if (state === 'levelup') $('btnNext').click(); else if (state === 'over') $('btnAgain').click(); else if (state === 'pause') togglePause();
+    }
+  });
+  let tStart = null;
+  stage.addEventListener('touchstart', e => { const t = e.touches[0]; tStart = { x: t.clientX, y: t.clientY }; }, { passive: true });
+  stage.addEventListener('touchmove', e => {
+    if (!tStart || state !== 'play') return; e.preventDefault();
+    const t = e.touches[0], dx = t.clientX - tStart.x, dy = t.clientY - tStart.y;
+    if (Math.hypot(dx, dy) > 18) { Math.abs(dx) > Math.abs(dy) ? setDir(Math.sign(dx), 0) : setDir(0, Math.sign(dy)); tStart = { x: t.clientX, y: t.clientY }; }
+  }, { passive: false });
+  stage.addEventListener('touchend', () => { tStart = null; });
+  document.querySelectorAll('.pad button').forEach(b => b.addEventListener('pointerdown', e => { e.preventDefault(); const [dx, dy] = b.dataset.d.split(',').map(Number); setDir(dx, dy); }));
+
+  $('btnStart').addEventListener('click', () => { tone(440, .1, 'triangle', .05); newGame(); });
+  $('btnResume').addEventListener('click', togglePause);
+  $('btnPause').addEventListener('click', e => { togglePause(); e.currentTarget.blur(); });
+  $('btnNext').addEventListener('click', () => { level++; startLevel(); setState('play'); });
+  $('btnAgain').addEventListener('click', newGame);
+  $('btnSound').addEventListener('click', e => { soundOn = !soundOn; try { localStorage.setItem('territory2028.sound', soundOn ? 'on' : 'off'); } catch (x) {} updateHud(); e.currentTarget.blur(); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden && state === 'play') setState('pause'); });
+  window.addEventListener('resize', resize);
+
+  // ---------- boot ----------
+  function start(data) {
+    data = data || {};
+    if (data.best > best) best = data.best;
+    startLevel();
+    if (data.level && data.state && data.state !== 'menu' && data.state !== 'over') {
+      level = data.level; score = data.score || 0; lives = data.lives || 3; startLevel(); setState('pause');
+    } else setState('menu');
+    resize(); updateHud(); requestAnimationFrame(frame);
+  }
+  window.claude?.hot?.snapshot?.(() => ({ level, score, lives, best, state }));
+  window.claude?.hot?.ready ? window.claude.hot.ready(start) : start(window.claude?.hot?.data ?? {});
+})();
+</script>
+</body>
+</html>
