@@ -1,0 +1,10 @@
+config.json
+ear.log
+ear.log.1
+ear.state.json
+ear.state.json.tmp
+ear.status.json
+ear.lock
+ear-hidden.vbs
+launchd.out.log
+launchd.err.log

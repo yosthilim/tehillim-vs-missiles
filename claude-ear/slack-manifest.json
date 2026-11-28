@@ -1,0 +1,38 @@
+{
+  "display_information": {
+    "name": "Claude Ear",
+    "description": "Listens to one channel and wakes Claude Code when a new message arrives.",
+    "background_color": "#3b2a8f"
+  },
+  "features": {
+    "bot_user": {
+      "display_name": "claude-ear",
+      "always_online": true
+    }
+  },
+  "oauth_config": {
+    "scopes": {
+      "bot": [
+        "channels:history",
+        "channels:read",
+        "groups:history",
+        "groups:read",
+        "users:read"
+      ]
+    }
+  },
+  "settings": {
+    "event_subscriptions": {
+      "bot_events": [
+        "message.channels",
+        "message.groups"
+      ]
+    },
+    "interactivity": {
+      "is_enabled": false
+    },
+    "org_deploy_enabled": false,
+    "socket_mode_enabled": true,
+    "token_rotation_enabled": false
+  }
+}
