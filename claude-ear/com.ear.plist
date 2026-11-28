@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  com.ear.plist - keeps the ear running on a Mac.
+  1. Replace EAR_HOME with your home folder (echo $HOME) and EAR_FOLDER with the full path of the ear
+     folder (for example /Users/you/claude-ear).
+  2. Replace NODE_PATH with the output of:  which node   (for example /opt/homebrew/bin/node).
+  3. Copy:   cp com.ear.plist ~/Library/LaunchAgents/
+  4. Start:  launchctl load -w ~/Library/LaunchAgents/com.ear.plist
+-->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.ear</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>NODE_PATH</string>
+    <string>EAR_FOLDER/ear.js</string>
+  </array>
+  <key>WorkingDirectory</key>
+  <string>EAR_FOLDER</string>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key>
+    <string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:EAR_HOME/.local/bin</string>
+  </dict>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>KeepAlive</key>
+  <true/>
+  <key>ThrottleInterval</key>
+  <integer>30</integer>
+  <key>StandardOutPath</key>
+  <string>EAR_FOLDER/launchd.out.log</string>
+  <key>StandardErrorPath</key>
+  <string>EAR_FOLDER/launchd.err.log</string>
+</dict>
+</plist>

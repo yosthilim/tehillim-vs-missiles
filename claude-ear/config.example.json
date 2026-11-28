@@ -1,0 +1,13 @@
+{
+  "appToken": "xapp-PASTE-YOUR-APP-LEVEL-TOKEN-HERE",
+  "botToken": "xoxb-PASTE-YOUR-BOT-TOKEN-HERE",
+  "channels": ["C0123456789"],
+  "ignoreUsers": ["U0123456789"],
+  "timeZone": "Asia/Jerusalem",
+  "quietHours": [
+    { "days": [0, 1, 2, 3, 4, 5, 6], "from": "23:00", "to": "07:00" }
+  ],
+  "maxWakesPerHour": 3,
+  "claudeCommand": "claude",
+  "model": "sonnet"
+}
