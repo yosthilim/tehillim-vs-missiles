@@ -917,9 +917,12 @@
 
             prayerCount++;
             activePrayers++;
-            document.getElementById('globalPsalmCount').textContent = prayerCount.toLocaleString();
-            document.getElementById('liveCounter').textContent = activePrayers.toLocaleString();
-            document.getElementById('activePrayers').textContent = activePrayers.toLocaleString();
+            // Counters are optional: skip any that aren't on the page
+            [['globalPsalmCount', prayerCount], ['liveCounter', activePrayers], ['activePrayers', activePrayers]]
+                .forEach(([id, value]) => {
+                    const el = document.getElementById(id);
+                    if (el) el.textContent = value.toLocaleString();
+                });
 
             showToast('🎉 מזל טוב! התפילה שלך חיזקה את ההגנה הרוחנית!', 'success');
 
