@@ -282,6 +282,7 @@
             box-shadow: var(--shadow-lg);
             position: relative;
             overflow: hidden;
+            overflow: clip; /* clips like hidden but keeps position: sticky working */
         }
 
         .prayer-section::before {
@@ -484,6 +485,79 @@
             transform: translateX(0);
         }
 
+        /* Verse-by-verse reading */
+        .verse {
+            display: block;
+            padding: 0.35rem 0.75rem;
+            border-radius: 10px;
+            border-right: 4px solid transparent;
+            transition: background 0.25s ease, color 0.25s ease, opacity 0.25s ease;
+        }
+
+        .psalm-text.reading {
+            max-height: none;
+            overflow: visible;
+            font-style: normal;
+            font-size: 1.25rem;
+            line-height: 2;
+        }
+
+        .psalm-text.reading .verse {
+            opacity: 0.55;
+        }
+
+        .psalm-text.reading .verse.done {
+            opacity: 0.45;
+            color: var(--success);
+        }
+
+        .psalm-text.reading .verse.current {
+            opacity: 1;
+            color: var(--text-dark);
+            background: rgba(139, 92, 246, 0.12);
+            border-right-color: var(--purple);
+            cursor: pointer;
+        }
+
+        .reading-progress.active {
+            display: block;
+            position: sticky;
+            bottom: 0.75rem;
+            z-index: 50;
+            background: rgba(239, 246, 255, 0.97);
+            backdrop-filter: blur(12px);
+            box-shadow: var(--shadow-lg);
+        }
+
+        .reading-nav {
+            display: flex;
+            gap: 0.75rem;
+            margin-top: 1rem;
+        }
+
+        .reading-nav .btn {
+            flex: 1;
+            min-height: 52px;
+            touch-action: manipulation;
+            white-space: nowrap;
+            padding: 0.75rem 1rem;
+        }
+
+        .reading-nav .btn-next {
+            flex: 2;
+        }
+
+        .reading-nav .btn:disabled {
+            opacity: 0.4;
+            cursor: default;
+        }
+
+        .reading-hint {
+            font-size: 0.8rem;
+            color: var(--text-light);
+            margin-top: 0.5rem;
+        }
+
         .toast-success {
             border-left: 5px solid var(--success);
         }
@@ -515,7 +589,22 @@
             }
             
             .prayer-section {
-                padding: 2rem 1.5rem;
+                padding: 2rem 1rem;
+            }
+
+            .psalm-card {
+                padding: 1.5rem 1rem;
+                margin: 2rem 0;
+            }
+
+            .psalm-text.reading {
+                font-size: 1.15rem;
+                padding: 0.5rem 0;
+            }
+
+            .reading-progress.active {
+                padding: 1rem;
+                bottom: 0.5rem;
             }
             
             .toast {
@@ -631,7 +720,7 @@
                     <div class="prayer-label">יהודים קוראים תהילים ברגע זה נגד איומים</div>
                     
                     <div class="psalm-card" id="currentPsalmDisplay">
-                        <div class="psalm-title">תהילים קכא - שיר למעלות</div>
+                        <div class="psalm-title" id="psalmTitle">תהילים קכא - שיר למעלות</div>
                         <div class="psalm-text" id="psalmText">
 אֶשָּׂא עֵינַי אֶל הֶהָרִים מֵאַיִן יָבֹא עֶזְרִי׃
 עֶזְרִי מֵעִם יְהֹוָה עֹשֵׂה שָׁמַיִם וָאָרֶץ׃
@@ -646,23 +735,28 @@
 
                     <!-- Reading Progress -->
                     <div class="reading-progress" id="readingProgress">
-                        <div class="progress-text">📖 קורא תהילים...</div>
-                        <div class="progress-bar">
+                        <div class="progress-text" id="progressText">📖 פסוק 1 מתוך 1</div>
+                        <div class="progress-bar" id="progressBar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
                             <div class="progress-fill" id="progressFill"></div>
                         </div>
                         <div class="progress-encouragement" id="progressEncouragement">
                             המשך לקרוא - כל מילה מחזקת את ההגנה הרוחנית
                         </div>
+                        <div class="reading-nav">
+                            <button class="btn btn-secondary" id="prevVerseBtn" onclick="prevVerse()">→ הקודם</button>
+                            <button class="btn btn-purple btn-next" id="nextVerseBtn" onclick="nextVerse()">הפסוק הבא ←</button>
+                        </div>
+                        <div class="reading-hint">אפשר גם להקיש על הפסוק המודגש אחרי שקראת אותו</div>
                     </div>
 
                     <div class="action-grid">
-                        <button class="btn btn-purple" onclick="startReading()">
+                        <button class="btn btn-purple" id="startBtn" onclick="startReading()">
                             📖 התחל קריאה
                         </button>
                         <button class="btn btn-purple" id="finishBtn" onclick="finishReading()" style="display: none;">
                             🙏 סיימתי - יירט עכשיו!
                         </button>
-                        <button class="btn btn-primary" onclick="getRandomPsalm()">
+                        <button class="btn btn-primary" id="randomBtn" onclick="getRandomPsalm()">
                             🔄 פרק אקראי
                         </button>
                         <button class="btn btn-gold" onclick="dedicatePrayer()">
@@ -688,52 +782,130 @@
         let readingInProgress = false;
         let readingCompleted = false;
 
-        // Functions
+        // Verse-by-verse reading state
+        let verses = [];          // verse strings of the psalm on screen
+        let currentVerse = 0;     // index of the verse being read now
+
+        const ENCOURAGEMENTS = [
+            { at: 0,   text: 'המשך לקרוא - כל מילה מחזקת את ההגנה הרוחנית' },
+            { at: 25,  text: '💪 כל מילה מחזקת את המגן הרוחני' },
+            { at: 50,  text: '🔥 אתה באמצע הדרך - המשך בכוח!' },
+            { at: 75,  text: '🎯 כמעט סיימת - ההגנה מתחזקת!' },
+            { at: 95,  text: '🚀 עוד פסוק והיירוט יהיה מוכן!' }
+        ];
+
+        // Psalms commonly said in times of danger, with their Hebrew numbers
+        const PSALMS = {
+            3: 'ג', 20: 'כ', 83: 'פג', 91: 'צא', 121: 'קכא', 130: 'קל', 142: 'קמב'
+        };
+        let currentPsalm = 121;
+
+        // ---------- Rendering ----------
+
+        function renderVerses() {
+            const container = document.getElementById('psalmText');
+            container.innerHTML = '';
+            verses.forEach((text, i) => {
+                const el = document.createElement('span');
+                el.className = 'verse';
+                el.dataset.index = i;
+                el.textContent = text;
+                container.appendChild(el);
+            });
+        }
+
+        function loadVersesFromPage() {
+            const container = document.getElementById('psalmText');
+            verses = container.textContent
+                .split('\n')
+                .map(v => v.trim())
+                .filter(v => v.length > 0);
+            renderVerses();
+        }
+
+        function updateReadingView(scroll = true) {
+            const total = verses.length;
+            const els = document.querySelectorAll('#psalmText .verse');
+            els.forEach((el, i) => {
+                el.classList.toggle('done', i < currentVerse);
+                el.classList.toggle('current', i === currentVerse);
+            });
+
+            // Progress counts only verses the reader has moved past
+            const progress = Math.round((currentVerse / total) * 100);
+            document.getElementById('progressFill').style.width = progress + '%';
+            document.getElementById('progressBar').setAttribute('aria-valuenow', progress);
+            document.getElementById('progressText').textContent =
+                `📖 פסוק ${currentVerse + 1} מתוך ${total}`;
+
+            let message = ENCOURAGEMENTS[0].text;
+            ENCOURAGEMENTS.forEach(e => { if (progress >= e.at) message = e.text; });
+            document.getElementById('progressEncouragement').textContent = message;
+
+            document.getElementById('prevVerseBtn').disabled = currentVerse === 0;
+            document.getElementById('nextVerseBtn').textContent =
+                currentVerse === total - 1 ? 'סיימתי את הפרק ✓' : 'הפסוק הבא ←';
+
+            if (scroll && els[currentVerse]) {
+                els[currentVerse].scrollIntoView({ behavior: 'smooth', block: 'center' });
+            }
+        }
+
+        // ---------- Reading flow ----------
+
         function startReading() {
-            if (readingInProgress) return;
-            
+            if (readingInProgress || verses.length === 0) return;
+
             readingInProgress = true;
             readingCompleted = false;
-            
-            document.getElementById('readingProgress').style.display = 'block';
-            document.querySelector('.btn-purple').style.display = 'none';
-            
-            showToast('התחלת קריאת תהילים - קרא בכוונה ובריכוז', 'info');
-            
-            let progress = 0;
-            const readingTime = 30000;
-            const interval = readingTime / 100;
-            
-            const progressInterval = setInterval(() => {
-                progress += 1;
-                document.getElementById('progressFill').style.width = progress + '%';
-                
-                const encouragement = document.getElementById('progressEncouragement');
-                if (progress === 25) {
-                    encouragement.textContent = '💪 כל מילה מחזקת את המגן הרוחני';
-                } else if (progress === 50) {
-                    encouragement.textContent = '🔥 אתה באמצע הדרך - המשך בכוח!';
-                } else if (progress === 75) {
-                    encouragement.textContent = '🎯 כמעט סיימת - ההגנה מתחזקת!';
-                } else if (progress === 95) {
-                    encouragement.textContent = '🚀 עוד רגע והיירוט יהיה מוכן!';
-                }
-                
-                if (progress >= 100) {
-                    clearInterval(progressInterval);
-                    completeReading();
-                }
-            }, interval);
+            currentVerse = 0;
+
+            document.getElementById('psalmText').classList.add('reading');
+            document.getElementById('readingProgress').classList.add('active');
+            document.getElementById('startBtn').style.display = 'none';
+            document.getElementById('finishBtn').style.display = 'none';
+
+            showToast('התחלת קריאת תהילים - קרא כל פסוק בכוונה ועבור לבא', 'info');
+            updateReadingView();
+        }
+
+        function nextVerse() {
+            if (!readingInProgress) return;
+            if (currentVerse >= verses.length - 1) {
+                currentVerse = verses.length;   // every verse read
+                completeReading();
+                return;
+            }
+            currentVerse++;
+            updateReadingView();
+        }
+
+        function prevVerse() {
+            if (!readingInProgress || currentVerse === 0) return;
+            currentVerse--;
+            updateReadingView();
+        }
+
+        function stopReading() {
+            readingInProgress = false;
+            document.getElementById('psalmText').classList.remove('reading');
+            document.getElementById('readingProgress').classList.remove('active');
+            document.getElementById('progressFill').style.width = '0%';
+            document.querySelectorAll('#psalmText .verse').forEach(el => {
+                el.classList.remove('done', 'current');
+            });
         }
 
         function completeReading() {
-            readingInProgress = false;
+            document.getElementById('progressFill').style.width = '100%';
+            stopReading();
             readingCompleted = true;
-            
-            document.getElementById('readingProgress').style.display = 'none';
-            document.getElementById('finishBtn').style.display = 'block';
-            document.getElementById('finishBtn').style.animation = 'pulse 1s infinite';
-            
+
+            const finishBtn = document.getElementById('finishBtn');
+            finishBtn.style.display = 'flex';
+            finishBtn.style.animation = 'pulse 1s infinite';
+            finishBtn.scrollIntoView({ behavior: 'smooth', block: 'center' });
+
             showToast('✅ קריאה הושלמה! עכשיו אפשר ליירט את הטיל', 'success');
         }
 
@@ -745,11 +917,120 @@
 
             prayerCount++;
             activePrayers++;
-            document.getElementById('globalPsalmCount').textContent = prayerCount.toLocaleString();
-            document.getElementById('liveCounter').textContent = activePrayers.toLocaleString();
-            document.getElementById('activePrayers').textContent = activePrayers.toLocaleString();
+            // Counters are optional: skip any that aren't on the page
+            [['globalPsalmCount', prayerCount], ['liveCounter', activePrayers], ['activePrayers', activePrayers]]
+                .forEach(([id, value]) => {
+                    const el = document.getElementById(id);
+                    if (el) el.textContent = value.toLocaleString();
+                });
 
             showToast('🎉 מזל טוב! התפילה שלך חיזקה את ההגנה הרוחנית!', 'success');
-            
+
             readingCompleted = false;
-            document.getElementById('finishBtn').style.display = 'none';
+            const finishBtn = document.getElementById('finishBtn');
+            finishBtn.style.display = 'none';
+            finishBtn.style.animation = '';
+            document.getElementById('startBtn').style.display = 'flex';
+        }
+
+        // Tap the highlighted verse to move on
+        document.getElementById('psalmText').addEventListener('click', (e) => {
+            const el = e.target.closest('.verse');
+            if (el && readingInProgress && Number(el.dataset.index) === currentVerse) {
+                nextVerse();
+            }
+        });
+
+        // Keyboard: in RTL, left arrow moves forward and right arrow goes back
+        document.addEventListener('keydown', (e) => {
+            if (!readingInProgress) return;
+            if (e.key === 'ArrowLeft') { e.preventDefault(); nextVerse(); }
+            if (e.key === 'ArrowRight') { e.preventDefault(); prevVerse(); }
+        });
+
+        // ---------- Other actions ----------
+
+        function cleanSefariaVerse(html) {
+            const tmp = document.createElement('div');
+            tmp.innerHTML = html;
+            return tmp.textContent
+                .replace(/\{[^}]*\}/g, '')   // parasha markers like {פ}
+                .replace(/\s+/g, ' ')
+                .trim();
+        }
+
+        async function getRandomPsalm() {
+            const options = Object.keys(PSALMS).map(Number).filter(n => n !== currentPsalm);
+            const chapter = options[Math.floor(Math.random() * options.length)];
+            const btn = document.getElementById('randomBtn');
+            btn.disabled = true;
+            try {
+                const res = await fetch(`https://www.sefaria.org/api/v3/texts/Psalms.${chapter}`);
+                if (!res.ok) throw new Error(res.status);
+                const data = await res.json();
+                const version = (data.versions || []).find(v => v.language === 'he') || data.versions[0];
+                const text = version.text.map(cleanSefariaVerse).filter(Boolean);
+                if (text.length === 0) throw new Error('empty');
+
+                if (readingInProgress) stopReading();
+                readingCompleted = false;
+                document.getElementById('finishBtn').style.display = 'none';
+                document.getElementById('startBtn').style.display = 'flex';
+
+                currentPsalm = chapter;
+                verses = text;
+                document.getElementById('psalmTitle').textContent = `תהילים ${PSALMS[chapter]}`;
+                renderVerses();
+                showToast(`נטען פרק ${PSALMS[chapter]} - ${verses.length} פסוקים`, 'info');
+            } catch (err) {
+                showToast('לא הצלחנו לטעון פרק חדש. בדוק חיבור לאינטרנט ונסה שוב', 'info');
+            } finally {
+                btn.disabled = false;
+            }
+        }
+
+        function dedicatePrayer() {
+            const name = window.prompt('לזכות מי להקדיש את התפילה?');
+            if (name && name.trim()) {
+                showToast(`💝 התפילה הוקדשה לזכות ${name.trim()}`, 'success');
+            }
+        }
+
+        async function shareApp() {
+            const shareData = {
+                title: document.title,
+                text: 'במקום לרפרש חדשות - בואו נקרא תהילים יחד',
+                url: location.href
+            };
+            try {
+                if (navigator.share) {
+                    await navigator.share(shareData);
+                } else {
+                    await navigator.clipboard.writeText(location.href);
+                    showToast('📋 הקישור הועתק - שתף עם חברים', 'success');
+                }
+            } catch (err) {
+                // the person closed the share sheet; nothing to do
+            }
+        }
+
+        function animateCard(card) {
+            card.animate(
+                [{ transform: 'scale(1)' }, { transform: 'scale(0.96)' }, { transform: 'scale(1)' }],
+                { duration: 250, easing: 'ease-out' }
+            );
+        }
+
+        let toastTimer = null;
+        function showToast(message, type = 'info') {
+            const toast = document.getElementById('toast');
+            document.getElementById('toastMessage').textContent = message;
+            toast.className = `toast toast-${type} show`;
+            clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => toast.classList.remove('show'), 3500);
+        }
+
+        loadVersesFromPage();
+    </script>
+</body>
+</html>
